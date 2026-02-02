@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat_card %}
+
+{% block content %}
+<header class="flex flex-col gap-4">
+  <p class="text-xs uppercase tracking-[0.35em] text-cyan-200">Live weather with Open-Meteo</p>
+  <h1 class="text-4xl font-semibold sm:text-6xl">SkySnap</h1>
+  <p class="max-w-2xl text-base text-slate-300">
+    Type any city and get a clean snapshot: temperature, feels-like, humidity, wind,
+    visibility, and today's high/low.
+  </p>
+</header>
+
+<section class="mt-10 rounded-3xl border border-white/10 bg-white/5 p-6 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-10">
+  <form class="flex flex-col gap-3" action="/weather" method="get">
+    <label for="city" class="text-sm text-slate-300">City name</label>
+    <div class="flex flex-wrap gap-3">
+      <div class="relative flex-1 min-w-[220px]">
+        <input
+          id="city"
+          name="city"
+          type="text"
+          placeholder="e.g. Seattle, London, Jakarta"
+          autocomplete="off"
+          class="w-full rounded-2xl border border-white/20 bg-slate-950/60 px-4 py-3 text-base text-slate-100 outline-none focus:border-cyan-300"
+        />
+        <div
+          id="citySuggestions"
+          class="absolute z-20 mt-2 hidden w-full overflow-hidden rounded-2xl border border-white/10 bg-slate-950/95 text-sm text-slate-100 shadow-2xl"
+        ></div>
+      </div>
+      <select
+        name="unit"
+        class="rounded-2xl border border-white/20 bg-slate-950/60 px-4 py-3 text-base text-slate-100 outline-none focus:border-cyan-300"
+      >
+        <option value="metric" {% if unit == "metric" %}selected{% endif %}>Metric (°C, km/h)</option>
+        <option value="imperial" {% if unit == "imperial" %}selected{% endif %}>Imperial (°F, mph)</option>
+      </select>
+      <button
+        type="submit"
+        class="rounded-2xl bg-amber-400 px-6 py-3 font-semibold text-slate-900 transition hover:bg-amber-300"
+      >
+        Check
+      </button>
+      <button
+        type="submit"
+        name="detect"
+        value="1"
+        formnovalidate
+        class="rounded-2xl border border-cyan-300/40 px-6 py-3 font-semibold text-cyan-100 transition hover:border-cyan-200 hover:text-cyan-50"
+      >
+        Use my location
+      </button>
+    </div>
+  </form>
+
+  <div class="mt-6 grid gap-4 md:grid-cols-2">
+    <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+      <h3 class="text-lg font-semibold">Compare cities</h3>
+      <p class="mt-2 text-sm text-slate-300">Enter up to 3 cities, separated by commas.</p>
+      <form class="mt-3 flex flex-wrap gap-3" action="/compare" method="get">
+        <div class="relative flex-1 min-w-[220px]">
+          <input
+            id="compareCities"
+            name="cities"
+            type="text"
+            value="{{ cities_param or '' }}"
+            placeholder="e.g. Tokyo, Paris, New York"
+            autocomplete="off"
+            class="w-full rounded-2xl border border-white/20 bg-slate-950/60 px-4 py-3 text-base text-slate-100 outline-none focus:border-cyan-300"
+          />
+          <div
+            id="compareSuggestions"
+            class="absolute z-20 mt-2 hidden w-full overflow-hidden rounded-2xl border border-white/10 bg-slate-950/95 text-sm text-slate-100 shadow-2xl"
+          ></div>
+        </div>
+        <input type="hidden" name="unit" value="{{ unit }}" />
+        <button
+          type="submit"
+          class="rounded-2xl border border-cyan-300/40 px-6 py-3 font-semibold text-cyan-100 transition hover:border-cyan-200 hover:text-cyan-50"
+        >
+          Compare
+        </button>
+      </form>
+    </div>
+    <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+      <h3 class="text-lg font-semibold">Favorites</h3>
+      <p class="mt-2 text-sm text-slate-300">Save cities for quick access.</p>
+      <div id="favorites" class="mt-3 flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="mt-4 rounded-2xl bg-amber-400/20 px-4 py-3 text-sm text-slate-100">{{ error }}</div>
+  {% endif %}
+
+  {% if weather %}
+  <div class="mt-8">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="text-3xl font-semibold">{{ weather.city }}</h2>
+        <p class="text-slate-300">
+          {{ weather.admin1 }}{% if weather.admin1 and weather.country %}, {% endif %}{{ weather.country }}
+        </p>
+        <p class="mt-2 text-sm text-slate-300">Condition: {{ weather.code_icon }} {{ weather.code_label }}</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-sm text-cyan-200">
+        <span>{{ weather.time }}</span>
+        {% if ip_data %}
+        <span class="rounded-full border border-cyan-200/40 px-3 py-1 text-xs text-cyan-100">Auto-detected</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {{ stat_card("Temperature", weather.temperature, "Feels like " ~ weather.apparent, True) }}
+      {{ stat_card("Humidity", weather.humidity, "Clouds " ~ weather.cloudcover) }}
+      {{ stat_card("Wind", weather.wind, "Visibility " ~ weather.visibility) }}
+      {{ stat_card("Today", weather.forecast_max, "Low " ~ weather.forecast_min) }}
+    </div>
+
+    <div class="mt-6 flex flex-wrap gap-3">
+      <button
+        type="button"
+        data-favorite="{{ weather.city }}"
+        class="rounded-2xl border border-amber-400/50 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:border-amber-300 hover:text-amber-50"
+      >
+        Add to favorites
+      </button>
+      <a
+        href="/download?city={{ weather.city | urlencode }}&format=json&unit={{ unit }}"
+        class="rounded-2xl border border-white/20 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:border-white/40"
+      >
+        Download JSON
+      </a>
+      <a
+        href="/download?city={{ weather.city | urlencode }}&format=csv&unit={{ unit }}"
+        class="rounded-2xl border border-white/20 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:border-white/40"
+      >
+        Download CSV
+      </a>
+    </div>
+
+    <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {{ stat_card("Sunrise", weather.sunrise, "Sunset " ~ weather.sunset) }}
+      {{ stat_card("UV Index (Max)", weather.uv_index_max, "Daily peak") }}
+      {% if air_quality %}
+      {{ stat_card("US AQI", air_quality.us_aqi, "PM2.5 " ~ air_quality.pm2_5) }}
+      {{ stat_card("Ozone", air_quality.ozone, "PM10 " ~ air_quality.pm10) }}
+      {% else %}
+      {{ stat_card("Air Quality", "Unavailable", "Try again later") }}
+      {% endif %}
+    </div>
+
+    <div class="mt-8">
+      <h3 class="text-xl font-semibold">Hourly trend (next 24h)</h3>
+      <div class="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+        <canvas id="hourlyChart" height="120"></canvas>
+      </div>
+    </div>
+
+    <div class="mt-8">
+      <h3 class="text-xl font-semibold">Weather map (radar)</h3>
+      <p class="mt-2 text-sm text-slate-300">
+        Precipitation radar overlay from RainViewer, centered on the selected city.
+      </p>
+      <div class="mt-4 overflow-hidden rounded-2xl border border-white/10 bg-white/5">
+        <div id="radarMap" class="h-80 w-full"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-slate-300">
+          <span id="radarTimestamp">Loading radar frame...</span>
+          <span>Base map: OpenStreetMap | Radar: RainViewer</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-8">
+      <h3 class="text-xl font-semibold">5-day outlook</h3>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {% for day in forecast %}
+        <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+          <p class="text-sm text-slate-300">{{ day.day }}</p>
+          <p class="mt-2 text-sm text-slate-300">{{ day.icon }} {{ day.label }}</p>
+          <p class="mt-3 text-2xl font-semibold">{{ day.max }}</p>
+          <p class="mt-2 text-sm text-slate-300">Low {{ day.min }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="mt-8">
+      <h3 class="text-xl font-semibold">Alerts</h3>
+      {% if alerts and alerts|length %}
+      <div class="mt-4 grid gap-4 lg:grid-cols-3">
+        {% for alert in alerts %}
+        <div class="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4">
+          <p class="text-xs uppercase tracking-[0.2em] text-amber-200">{{ alert.severity or "Alert" }}</p>
+          <h4 class="mt-2 text-lg font-semibold">{{ alert.event }}</h4>
+          <p class="mt-2 text-sm text-slate-200">{{ alert.headline }}</p>
+          <p class="mt-3 text-xs text-slate-300">Effective {{ alert.effective }} | Expires {{ alert.expires }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="mt-3 text-sm text-slate-300">{{ alerts_note or "No active alerts." }}</p>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="mt-8 rounded-2xl border border-cyan-400/20 bg-cyan-400/10 p-6 text-slate-300">
+    <h3 class="text-lg font-semibold text-slate-100">Ready when you are.</h3>
+    <p class="mt-2">Search a city to pull a live snapshot from Open-Meteo.</p>
+  </div>
+  {% endif %}
+</section>
+
+{% if compare and compare|length %}
+<section class="mt-10 rounded-3xl border border-white/10 bg-white/5 p-6 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-10">
+  <h3 class="text-xl font-semibold">City comparison</h3>
+  {% if compare_errors %}
+  <p class="mt-2 text-sm text-slate-300">{{ compare_errors | join(" ") }}</p>
+  {% endif %}
+  <div class="mt-6 grid gap-4 md:grid-cols-3">
+    {% for city in compare %}
+    <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+      <div class="flex items-center justify-between">
+        <h4 class="text-lg font-semibold">{{ city.city }}</h4>
+        <span class="text-xl">{{ city.icon }}</span>
+      </div>
+      <p class="text-sm text-slate-300">
+        {{ city.admin1 }}{% if city.admin1 and city.country %}, {% endif %}{{ city.country }}
+      </p>
+      <p class="mt-3 text-sm text-slate-300">Condition: {{ city.label }}</p>
+      <div class="mt-4 grid gap-2 text-sm text-slate-300">
+        <p>Temp: <span class="text-slate-100">{{ city.temp }}</span></p>
+        <p>Feels: <span class="text-slate-100">{{ city.feels }}</span></p>
+        <p>Humidity: <span class="text-slate-100">{{ city.humidity }}</span></p>
+        <p>Wind: <span class="text-slate-100">{{ city.wind }}</span></p>
+        <p>High/Low: <span class="text-slate-100">{{ city.max }} / {{ city.min }}</span></p>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="mt-6 flex flex-wrap gap-3">
+    <a
+      href="/download?cities={{ cities_param | urlencode }}&format=json&unit={{ unit }}"
+      class="rounded-2xl border border-white/20 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:border-white/40"
+    >
+      Download JSON
+    </a>
+    <a
+      href="/download?cities={{ cities_param | urlencode }}&format=csv&unit={{ unit }}"
+      class="rounded-2xl border border-white/20 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:border-white/40"
+    >
+      Download CSV
+    </a>
+  </div>
+</section>
+{% endif %}
+
+<footer class="mt-8 text-sm text-slate-400">
+  Data by Open-Meteo. Radar by <a class="underline hover:text-slate-200" href="https://www.rainviewer.com/">RainViewer</a>.
+</footer>
+
+{% if weather %}
+<script>
+  window.__WEATHER__ = {
+    hourly: {{ hourly | tojson }},
+    unit: "{{ unit }}",
+    location: {
+      lat: {{ weather_lat }},
+      lon: {{ weather_lon }},
+    },
+  };
+</script>
+{% endif %}
+{% endblock %}
